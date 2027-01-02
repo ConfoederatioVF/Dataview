@@ -2,6 +2,7 @@ import { createRoot } from 'react-dom/client'
 import { STADESTER_CONFIG } from '@common'
 import '@common/defines/common_defines_client'
 import '@common/url/url_ids_client'
+import { AuthProvider } from '@framework/auth/use_auth'
 import { LocalisationProvider } from '@localisation'
 import './index.css'
 import App from './ui/app.tsx'
@@ -95,7 +96,9 @@ async function waitForInitialBootReadinessAsync (): Promise<void> {
       let root = createRoot(root_element!)
       root.render(
         <LocalisationProvider>
-          <App />
+          <AuthProvider>
+            <App />
+          </AuthProvider>
         </LocalisationProvider>
       )
     })

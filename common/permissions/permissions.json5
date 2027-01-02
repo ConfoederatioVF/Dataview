@@ -1,20 +1,108 @@
 {
   // =========================================================================
   // Confoederatio Dataview Permissions Configuration (JSON5 format)
-  // Edit role definitions, access tiers, and Discord verification parameters.
+  // Edit role definitions, granular capability catalogue, and access tiers.
   // =========================================================================
+  permission_catalogue: [
+    {
+      category: "administration",
+      description: "Open the Dataview Administration & Security Dashboard.",
+      id: "admin_dashboard",
+      label: "Admin Dashboard",
+    },
+    {
+      category: "administration",
+      description: "Create, edit, suspend, and delete user accounts.",
+      id: "manage_users",
+      label: "Manage Users",
+    },
+    {
+      category: "administration",
+      description: "Assign user roles and override individual permissions.",
+      id: "manage_permissions",
+      label: "Manage Permissions",
+    },
+    {
+      category: "security",
+      description: "Issue and lift IP bans, IP delistings, and session revocations.",
+      id: "manage_moderation",
+      label: "Moderation & IP Rules",
+    },
+    {
+      category: "security",
+      description: "Inspect live traffic metrics, audit logs, and future DDoS safeguards.",
+      id: "manage_security",
+      label: "Security & Traffic Controls",
+    },
+    {
+      category: "security",
+      description: "Exempt account from standard API/auth rate-limit buckets.",
+      id: "bypass_rate_limits",
+      label: "Bypass Rate Limits",
+    },
+    {
+      category: "data",
+      description: "Access privileged and sensitive internal research data layers.",
+      id: "privileged_layers",
+      label: "Privileged Layers",
+    },
+    {
+      category: "data",
+      description: "Participate in collaborative border/city/dataset editing projects.",
+      id: "collaborative_editing",
+      label: "Collaborative Editing",
+    },
+    {
+      category: "data",
+      description: "Export raw underlying data and diagnostic tables.",
+      id: "raw_export",
+      label: "Raw Data Export",
+    },
+    {
+      category: "data",
+      description: "Access headless timelapse video export tools.",
+      id: "video_export",
+      label: "Video Export",
+    },
+  ],
   roles: {
+    owner: {
+      id: "owner",
+      name: "Owner",
+      description: "Instance owner with unrestricted administration, security, moderation, and data privileges.",
+      features: [
+        "admin_dashboard",
+        "manage_users",
+        "manage_permissions",
+        "manage_moderation",
+        "manage_security",
+        "bypass_rate_limits",
+        "video_export",
+        "privileged_layers",
+        "collaborative_editing",
+        "raw_export",
+        "all_layers",
+        "account_management",
+        "view_default_layers",
+        "timeline_scrubbing",
+      ],
+      allowed_layers: ["*"],
+    },
     developer: {
       id: "developer",
       name: "Developers",
-      description: "Full administrative and backend access, including video exports.",
+      description: "Full technical and backend access, including video exports and collaborative editing.",
       features: [
         "video_export",
         "privileged_layers",
+        "collaborative_editing",
         "raw_export",
-        "all_layers"
+        "all_layers",
+        "account_management",
+        "view_default_layers",
+        "timeline_scrubbing",
       ],
-      allowed_layers: ["*"]
+      allowed_layers: ["*"],
     },
     privileged: {
       id: "privileged",
@@ -22,13 +110,27 @@
       description: "Access to privileged and sensitive internal research data layers.",
       features: [
         "privileged_layers",
-        "timeline_scrubbing"
+        "collaborative_editing",
+        "account_management",
+        "view_default_layers",
+        "timeline_scrubbing",
       ],
       discord: {
         channel_id: "123456789012345678",
-        role_ids: ["987654321098765432"]
+        role_ids: ["987654321098765432"],
       },
-      allowed_layers: ["*"]
+      allowed_layers: ["*"],
+    },
+    member: {
+      id: "member",
+      name: "Member",
+      description: "Registered Dataview member with a verified e-mail or Google account.",
+      features: [
+        "view_default_layers",
+        "timeline_scrubbing",
+        "account_management",
+      ],
+      allowed_layers: ["default", "member"],
     },
     default: {
       id: "default",
@@ -36,14 +138,18 @@
       description: "Open access to all default historical GIS data layers.",
       features: [
         "view_default_layers",
-        "timeline_scrubbing"
+        "timeline_scrubbing",
       ],
-      allowed_layers: ["default"]
-    }
+      allowed_layers: ["default"],
+    },
   },
   default_role: "default",
   is_public_build: true,
   allowed_roles_in_public: [
-    "default"
-  ]
+    "default",
+    "member",
+    "privileged",
+    "developer",
+    "owner",
+  ],
 }

@@ -87,7 +87,7 @@ export class TimelineBitmaskCullExtension extends LayerExtension<TimelineBitmask
 
   /**
    * Synchronises the 16-byte active frame bitmask uniform and forces a Deck.gl redraw whenever
-   * `timelineFrameIndex` changes — essential when no other layer (e.g. Cities) is mutating buffers.
+   * `timelineFrameIndex` changes - essential when no other layer (e.g. Cities) is mutating buffers.
    *
    * @param {any} arg0_params
    *

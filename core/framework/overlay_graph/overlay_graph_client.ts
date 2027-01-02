@@ -833,7 +833,7 @@ export function formatEuropeanPercent (arg0_gini_pct: number, arg1_decimals: num
 
   //Guard clauses
   if (!Number.isFinite(gini_pct) || gini_pct < 0)
-    return '—'
+    return '-'
 
   //Return statement
   return `${gini_pct.toFixed(decimals).replace('.', ',')}%`

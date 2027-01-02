@@ -161,7 +161,7 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
           on_open_mapmode_settings!(arg0_key, arg1_title, arg2_icon, null)
         }}
         title={open_settings_label}
-        aria-label={`${arg1_title} — ${open_settings_label}`}
+        aria-label={`${arg1_title} - ${open_settings_label}`}
         aria-pressed={is_open}
         className={`h-5 w-5 inline-flex items-center justify-center rounded-none border shrink-0 cursor-pointer transition-colors ${
           is_open

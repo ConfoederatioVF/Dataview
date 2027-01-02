@@ -1,0 +1,71 @@
+{
+  // =========================================================================
+  // Confoederatio Dataview Accounts & Authentication Configuration (JSON5)
+  // =========================================================================
+  // Store secrets in the gitignored `auth.local` file at the project root or
+  // via `DATAVIEW_*` environment variables. Never commit secrets.
+  //
+  // Example `auth.local` (JSON5):
+  //   {
+  //     auth_secret: "<32+ byte random hex string>",
+  //     google_oauth: {
+  //       client_id: "<google-oauth-client-id>.apps.googleusercontent.com",
+  //       client_secret: "<google-oauth-client-secret>",
+  //     },
+  //     email: {
+  //       provider: "resend", // "resend" | "mailgun" | "postmark" | "webhook" | "dev"
+  //       api_key: "<provider-api-key>",
+  //       from_email: "noreply@dataview.confoederatio.org",
+  //     },
+  //   }
+  // =========================================================================
+  avatar_max_bytes: 524288,
+  avatar_max_dimension: 512,
+  db_filename: "accounts.sqlite",
+  email: {
+    // When true and running on a non-public local instance with provider "dev",
+    // API responses include a local dev preview of the verification code/link.
+    dev_expose_code_in_non_public: true,
+    from_email: "noreply@dataview.confoederatio.org",
+    from_name: "Confoederatio Dataview",
+    mailgun_domain: "",
+    mailgun_region: "us",
+    postmark_message_stream: "outbound",
+    // Supported providers: "resend" | "mailgun" | "postmark" | "webhook" | "dev"
+    provider: "dev",
+    reply_to: "",
+    webhook_url: "",
+  },
+  google_oauth: {
+    callback_path: "/api/auth/google/callback",
+    client_id: "",
+    enabled: true,
+    scopes: [
+      "openid",
+      "email",
+      "profile",
+    ],
+  },
+  max_display_name_length: 64,
+  max_password_length: 128,
+  min_password_length: 8,
+  // Verified accounts matching any e-mail listed here automatically receive
+  // `Role: Owner` with full administration, permissions, and security controls.
+  owner_emails: [
+    "vf@confoederatio.org",
+  ],
+  password_reset_ttl_minutes: 30,
+  public_origin: "https://dataview.confoederatio.org",
+  rate_limit_auth_max_per_minute: 25,
+  rate_limit_email_max_per_minute: 6,
+  rate_limit_window_ms: 60000,
+  secrets_file: "auth.local",
+  session_cookie_name: "dataview_session",
+  session_refresh_threshold_days: 7,
+  session_ttl_days: 30,
+  store_dir: "data/accounts",
+  verification_code_length: 6,
+  verification_code_ttl_minutes: 15,
+  verification_max_attempts: 6,
+  verification_resend_cooldown_seconds: 60,
+}

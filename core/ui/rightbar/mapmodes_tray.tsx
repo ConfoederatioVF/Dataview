@@ -466,10 +466,14 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
   is_layer_accessible = useCallback(
     function (arg0_layer: ParsedDataLayer) {
       let layer = arg0_layer
+      if (user_role === 'owner')
+        return true
       if (user_role === 'developer' && !isPublicBuild())
         return true
       if (user_role === 'privileged' && !isPublicBuild())
         return !layer.permissions?.includes('developer')
+      if (user_role === 'member')
+        return layer.permissions?.includes('default') || layer.permissions?.includes('member') || !layer.permissions || layer.permissions.length === 0
       return layer.permissions?.includes('default') || !layer.permissions || layer.permissions.length === 0
     },
     [user_role]
@@ -995,7 +999,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
                                         )
                                       }}
                                       title={open_settings_label}
-                                      aria-label={`${display_label} — ${open_settings_label}`}
+                                      aria-label={`${display_label} - ${open_settings_label}`}
                                       aria-pressed={is_settings_open}
                                       className={`h-5 w-5 inline-flex items-center justify-center rounded-none border shrink-0 cursor-pointer transition-colors ${
                                         is_settings_open

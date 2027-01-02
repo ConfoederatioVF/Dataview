@@ -2,6 +2,13 @@ import JSON5 from 'json5'
 import rawPermissionsConfig from './permissions.json5?raw'
 import { onConfigUpdate } from '@framework/config/config_hot_reload'
 
+export interface PermissionCatalogueEntry {
+  category: 'administration' | 'data' | 'security'
+  description: string
+  id: string
+  label: string
+}
+
 export interface RoleDefinition {
   id: string
   name: string
@@ -18,10 +25,11 @@ export interface PermissionsConfig {
   allowed_roles_in_public?: string[]
   default_role: string
   is_public_build?: boolean
+  permission_catalogue?: PermissionCatalogueEntry[]
   roles: Record<string, RoleDefinition>
 }
 
-export type UserRole = 'default' | 'privileged' | 'developer'
+export type UserRole = 'default' | 'member' | 'privileged' | 'developer' | 'owner'
 
 export let PERMISSIONS_CONFIG: PermissionsConfig = JSON5.parse(rawPermissionsConfig)
 

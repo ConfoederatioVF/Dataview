@@ -4,6 +4,7 @@
  * @module common
  */
 
+export * from './auth/auth'
 export * from './map/map'
 export * from './overlay_graph/overlay_graph'
 export * from './theme/theme'

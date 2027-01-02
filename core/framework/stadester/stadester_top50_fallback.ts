@@ -367,11 +367,11 @@ export function resolveStandardEnvelopeSlot (
  * screenspace filter.
  *
  * Strictly bounded within one line height (`line_h = hh*2`) of `(arg0_sx, arg1_sy)` in both X and Y
- * dimensions — never teleporting across distant seas or neighbouring countries. Exhausts:
+ * dimensions - never teleporting across distant seas or neighbouring countries. Exhausts:
  * 1. `vertical-align: middle` (`dy = 0`: Right, Left, Centre, Quarter-Right, Quarter-Left, bounded nudge `<= line_h`)
  * 2. Line-height-bounded micro-vertical wedges (`±[0,15..1,00] * line_h` across all 5 horizontal alignments,
  *    small centred horizontal shifts `±min(5, tw*0,25)`, and bounded outward slides `<= line_h`)
- *    — protecting all Top-50 marker dots first, then relaxing dot grazing while staying strictly zero-occlusion
+ *    - protecting all Top-50 marker dots first, then relaxing dot grazing while staying strictly zero-occlusion
  * 3. Viewport-clamped `dy = 0` Right/Left ONLY when the clamped box still fits within the 1-line-height envelope
  *
  * Returns a non-negative slot code when a valid zero-occlusion slot fits within 1 line height, or `-1`

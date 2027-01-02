@@ -15,6 +15,7 @@ import { resolveDefaultStadesterDataset } from '@framework/stadester/stadester_v
 import { AtlasOverlaysSettings } from '@ui/rightbar/mapmodes/atlas_overlays_settings'
 import { HistoricalBordersSettings } from '@ui/rightbar/mapmodes/historical_borders_settings'
 import { StadesterSettings } from '@ui/rightbar/mapmodes/stadester_settings'
+import { resolveRoleDisplayLabel } from '@ui/account/account_messages'
 import { useLocalisation } from '@localisation'
 
 import { UserRole, isPublicBuild, isRoleAllowed, resolveEffectiveBorderStrokeColour } from '@common'
@@ -135,9 +136,11 @@ export let DataLayersTab: React.FC<DataLayersTabProps> = function (arg0_props) {
   //Declare local instance variables
   let active_layer: ParsedDataLayer | null
   let all_roles: { description: string; id: UserRole; name: string }[] = [
-    { description: 'Open access to default data layers', id: 'default', name: 'Default' },
+    { description: 'Open access to default data layers', id: 'default', name: 'Guest' },
+    { description: 'Registered member access to default and member layers', id: 'member', name: 'Member' },
     { description: 'Access to privileged research layers', id: 'privileged', name: 'Privileged' },
     { description: 'Full access + Video Export tools', id: 'developer', name: 'Developer' },
+    { description: 'Owner administration, security, and full data access', id: 'owner', name: 'Owner' },
   ]
   let filtered_layers: ParsedDataLayer[]
   let grouped_categories: Record<string, ParsedDataLayer[]>
@@ -169,10 +172,14 @@ export let DataLayersTab: React.FC<DataLayersTabProps> = function (arg0_props) {
   is_layer_accessible = useCallback(
     function (arg0_layer: ParsedDataLayer) {
       let layer = arg0_layer
+      if (user_role === 'owner')
+        return true
       if (user_role === 'developer' && !isPublicBuild())
         return true
       if (user_role === 'privileged' && !isPublicBuild())
         return !layer.permissions.includes('developer')
+      if (user_role === 'member')
+        return layer.permissions.includes('default') || layer.permissions.includes('member') || layer.permissions.length === 0
       //Default role only accesses default layers
       return layer.permissions.includes('default') || layer.permissions.length === 0
     },
@@ -280,8 +287,8 @@ export let DataLayersTab: React.FC<DataLayersTabProps> = function (arg0_props) {
           </div>
         ) : (
           <div className="text-[11px] px-2 py-1 bg-muted/30 border border-border text-muted-foreground flex items-center gap-1.5">
-            <Icon name="lock" className="text-xs text-muted-foreground" />
-            <span>Role: <strong className="text-foreground capitalize">{user_role}</strong> (Public Instance Locked)</span>
+            <Icon name="account_circle" className="text-xs text-muted-foreground" />
+            <span className="text-foreground font-medium">{resolveRoleDisplayLabel(user_role, t)}</span>
           </div>
         )}
       </div>

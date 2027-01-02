@@ -258,7 +258,7 @@ export let LayerZOrderList: React.FC<LayerZOrderListProps> = function (arg0_prop
                             })
                           }}
                           title={open_settings_label}
-                          aria-label={`${arg0_entry.label} — ${open_settings_label}`}
+                          aria-label={`${arg0_entry.label} - ${open_settings_label}`}
                           aria-pressed={Boolean(arg0_entry.isSettingsOpen)}
                           className={`h-[var(--ui-control-height-sm)] w-[var(--ui-control-height-sm)] inline-flex items-center justify-center rounded-none border cursor-pointer transition-colors ${
                             arg0_entry.isSettingsOpen
@@ -278,7 +278,7 @@ export let LayerZOrderList: React.FC<LayerZOrderListProps> = function (arg0_prop
                             on_remove_entry(arg0_entry.id)
                           }}
                           title={remove_label}
-                          aria-label={`${arg0_entry.label} — ${remove_label}`}
+                          aria-label={`${arg0_entry.label} - ${remove_label}`}
                           className="h-[var(--ui-control-height-sm)] w-[var(--ui-control-height-sm)] inline-flex items-center justify-center text-muted-foreground hover:text-primary cursor-pointer transition-colors"
                         >
                           <Icon name="close" className="text-xs" />

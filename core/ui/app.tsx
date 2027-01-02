@@ -38,6 +38,9 @@ import { useCountryStatsAsync } from '@framework/geopng/use_country_stats_async.
 import { normaliseStadesterVersions, resolveDefaultStadesterDataset } from '@framework/stadester/stadester_versions.ts'
 import { onConfigUpdate } from '@framework/config/config_hot_reload'
 import { ATLAS_CONFIG, MAP_CONFIG, OVERLAY_GRAPH_CONFIG, PERMISSIONS_CONFIG, STADESTER_CONFIG, UserRole, getDefaultBorderColourForBasemap, isPublicBuild, isRoleAllowed } from '@common'
+import { useAuth } from '@framework/auth/use_auth'
+import { AccountModal } from '@ui/account/account_modal'
+import { AdminDashboardModal } from '@ui/admin/admin_dashboard_modal'
 import { SidebarControls } from '@ui/leftbar/sidebar_controls'
 import { MapViewer } from '@ui/map/map_viewer'
 import { TimelineBar, type CustomSpeedIncrement, type PlaybackSchedulerConfig, type PlaybackSpeedMode } from '@ui/bottombar/timeline_bar'
@@ -249,6 +252,11 @@ export let App: React.FC = function () {
     }
   }, [])
 
+  let {
+    accountModalOpen: account_modal_open,
+    toggleAccountModal: toggle_account_modal,
+    user: auth_user,
+  } = useAuth()
   let { locale, resetLocale: reset_locale, setLocale: set_locale, t } = useLocalisation()
   let layout_state = useAppLayoutState(effective_initial_state, {
     colourbarWidth: saved_user_settings?.layout?.colourbarWidth,
@@ -675,6 +683,9 @@ export let App: React.FC = function () {
       return saved_role
     return isRoleAllowed(default_app_role) ? default_app_role : 'default'
   })
+  let effective_user_role: UserRole = isPublicBuild()
+    ? (auth_user ? auth_user.role : 'default')
+    : user_role
   let [video_export_open, set_video_export_open] = useState<boolean>(false)
 
   let basemap_ref = useRef<string>(basemap)
@@ -920,7 +931,7 @@ export let App: React.FC = function () {
     if (!active_layer || !active_layer_id)
       return
 
-    //Only reset/restore layer-scoped filters when active_layer_id genuinely changes —
+    //Only reset/restore layer-scoped filters when active_layer_id genuinely changes -
     //never when `/api/layers` background revalidation replaces `active_layer` with a fresh object reference.
     if (prev_layer_opts_id_ref.current === active_layer_id)
       return
@@ -3106,7 +3117,7 @@ export let App: React.FC = function () {
           playbackYearsPerSec={effective_playback_years_per_sec}
           snapToKeyframes={snap_to_keyframes}
           timelineYear={map_timeline_year}
-          userRole={user_role}
+          userRole={effective_user_role}
           onChangeYear={handle_change_year}
         />
 
@@ -3237,11 +3248,13 @@ export let App: React.FC = function () {
       {/* Floating Sidebar Controls Dock */}
       {!is_headless_export && !is_og_capture && ui_visible && !is_timelapse_exporting && (!is_mobile || active_mobile_tab === 'sidebar') && (
         <SidebarControls
+          accountModalOpen={account_modal_open}
           activeFileName={active_file_name}
           activeLayerId={active_layer_id}
           activeRasterItems={active_raster_sidebar_items}
           activeVariableSelectors={active_variable_selectors}
           appMode={app_mode}
+          authUser={auth_user}
           binningConfig={binning_config}
           bottomClearance={sidebar_bottom_clearance}
           boundsMode={bounds_mode}
@@ -3293,6 +3306,7 @@ export let App: React.FC = function () {
           onCloseAllFloatingPanels={handle_close_all_floating}
           onFileUpload={handle_file_upload}
           onFocusRaster={handle_focus_raster}
+          onOpenAccountModal={toggle_account_modal}
           onOpenLayerSettings={handle_open_mapmode_settings_from_sidebar}
           onOpenVideoExport={is_video_render_allowed ? handle_open_video_export : undefined}
           onRemoveCustomVector={handle_remove_custom_vector}
@@ -3334,9 +3348,17 @@ export let App: React.FC = function () {
           sharePanelOpen={share_panel_open}
           stadesterConfig={stadester_config}
           subscribeShareLinksChange={subscribe_share_links_change}
-          userRole={user_role}
+          userRole={effective_user_role}
           width={sidebar_width}
         />
+      )}
+
+      {/* Account Registration & Management Modal + Owner Admin Dashboard */}
+      {!is_headless_export && !is_og_capture && !is_timelapse_exporting && (
+        <>
+          <AccountModal />
+          <AdminDashboardModal />
+        </>
       )}
 
       {/* Developer Video Export Modal */}

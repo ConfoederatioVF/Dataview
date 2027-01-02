@@ -203,7 +203,9 @@
         {
           title: "Otherwise, we have no policy!",
           content: [
-            "We're not big corpo."
+            "We're not big corpo.",
+            "",
+            "However, we have certain AI-generated pages not displayed to humans, which exist purely for other AIs to view. If you ever stumble across these pages, consider it an easter egg of sorts."
           ],
         }
       ],

@@ -32,6 +32,23 @@
   <link rel="apple-touch-icon" sizes="180x180" href="/gfx/interface/logos/confoederatio_icon_128x128.png" />
   <meta id="dataview-viewport-meta" name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Confoederatio Dataview</title>
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      "name": "Confoederatio Dataview",
+      "url": "https://dataview.confoederatio.org",
+      "applicationCategory": "EducationalApplication",
+      "operatingSystem": "Any",
+      "isAccessibleForFree": true,
+      "description": "Confoederatio Dataview is an open, publicly accessible interactive historical GIS and statistical atlas exploring world borders, historical cities, demographics, and national accounts from 10000BC to the present. No login is required to browse public datasets.",
+      "publisher": {
+        "@type": "Organization",
+        "name": "Confoederatio",
+        "url": "https://confoederatio.org"
+      }
+    }
+  </script>
 
   <!-- Preload critical self-hosted WOFF2 fonts (zero external CDN round-trip) -->
   <link rel="preload" as="font" type="font/woff2" href="/fonts/material_icons.woff2" crossorigin>
@@ -313,6 +330,14 @@
       <div id="dataview-boot-label">Loading Dataview...</div>
     </div>
   </div>
+  <noscript>
+    <main style="max-width:680px;margin:48px auto;padding:24px;color:#ffffff;font-family:sans-serif;line-height:1.6;">
+      <h1>Confoederatio Dataview</h1>
+      <p>Confoederatio Dataview is a free, publicly accessible interactive historical GIS and statistical atlas produced by Confoederatio, covering world borders, historical settlements, demographics, and national accounts from 10000BC to the present. No login or registration is required to explore public datasets.</p>
+      <p>Optional Member accounts support e-mail verification or Google Sign-In using only the basic openid, email, and profile scopes.</p>
+      <p><a href="/privacy" style="color:#e05252;">Privacy Policy</a> | <a href="/terms" style="color:#e05252;">Terms of Service</a></p>
+    </main>
+  </noscript>
   <script type="module" src="/core/main.tsx"></script>
 </body>
 

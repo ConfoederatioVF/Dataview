@@ -843,13 +843,13 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
 
         <div className="flex items-center gap-2 text-[9.5px] font-mono text-muted-foreground shrink-0 flex-wrap">
           <span>
-            {t.analytics.totalLabel} <b className="text-foreground">{pyramid_data ? formatLegendValue((total_male + total_female)*1000) : '—'}</b>
+            {t.analytics.totalLabel} <b className="text-foreground">{pyramid_data ? formatLegendValue((total_male + total_female)*1000) : '-'}</b>
           </span>
           <span>
-            {t.analytics.sexRatio} <b className="text-foreground">{(pyramid_data && (total_male + total_female) > 0) ? sex_ratio.toFixed(2) : '—'}</b>{(pyramid_data && (total_male + total_female) > 0) ? ' M/F' : ''}
+            {t.analytics.sexRatio} <b className="text-foreground">{(pyramid_data && (total_male + total_female) > 0) ? sex_ratio.toFixed(2) : '-'}</b>{(pyramid_data && (total_male + total_female) > 0) ? ' M/F' : ''}
           </span>
           <span title={t.analytics.oldAgeDependencyTooltip}>
-            {t.analytics.oldAgeDependencyRatio} <b className="text-foreground">{(pyramid_data && (total_male + total_female) > 0) ? `${old_age_dependency_ratio.toFixed(1)}%` : '—'}</b>
+            {t.analytics.oldAgeDependencyRatio} <b className="text-foreground">{(pyramid_data && (total_male + total_female) > 0) ? `${old_age_dependency_ratio.toFixed(1)}%` : '-'}</b>
           </span>
         </div>
       </div>

@@ -15,6 +15,7 @@ import {
   StadesterConfig,
   resolveBorderLayerFromDataset,
 } from '@framework/geopng/types.ts'
+import type { AuthUser } from '@framework/auth/auth_types'
 import { CountryFeature } from '@framework/geopng/polygon_binning'
 import { CustomVectorDataset } from '@framework/geopng/custom_vector_service.ts'
 import { useUiSurfaceZ } from '@framework/utils/ui_surface_z.ts'
@@ -37,11 +38,13 @@ import { resolveLayerById } from '@framework/raster/use_multi_raster_pipeline.ts
 
 export interface SidebarControlsProps {
   absoluteBreaks: string
+  accountModalOpen?: boolean
   activeFileName?: string
   activeLayerId?: string | null
   activeRasterItems?: ActiveRasterSidebarItem[]
   activeVariableSelectors?: Record<string, string | string[]>
   appMode: AppMode
+  authUser?: AuthUser | null
   binningConfig: BinningConfig
   bottomClearance?: number
   boundsMode: BoundsMode
@@ -93,6 +96,7 @@ export interface SidebarControlsProps {
   onCloseAllFloatingPanels?: () => void
   onFileUpload: (file: File, target: 'single' | 'diff_a' | 'diff_b') => void
   onFocusRaster?: (arg0_layer_id: string) => void
+  onOpenAccountModal?: () => void
   onOpenLayerSettings?: (arg0_entry: LayerZOrderDisplayEntry, arg1_anchor?: { x: number; y: number } | null) => void
   onOpenVideoExport?: () => void
   onRemoveCustomVector?: () => void
@@ -152,11 +156,13 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
 
   //Declare local instance variables
   let absolute_breaks = props.absoluteBreaks
+  let account_modal_open = props.accountModalOpen
   let active_file_name = props.activeFileName
   let active_layer_id = props.activeLayerId
   let active_raster_items = props.activeRasterItems
   let active_variable_selectors = props.activeVariableSelectors
   let app_mode = props.appMode
+  let auth_user = props.authUser
   let binning_config = props.binningConfig
   let bottom_clearance = props.bottomClearance
   let bounds_mode = props.boundsMode
@@ -209,6 +215,7 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
   let on_close_all_floating_panels = props.onCloseAllFloatingPanels
   let on_file_upload = props.onFileUpload
   let on_focus_raster = props.onFocusRaster
+  let on_open_account_modal = props.onOpenAccountModal
   let on_open_layer_settings = props.onOpenLayerSettings
   let on_open_video_export = props.onOpenVideoExport
   let on_remove_custom_vector = props.onRemoveCustomVector
@@ -486,6 +493,8 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
 
         {/* Top Header & Toolbar */}
         <SidebarHeader
+          accountModalOpen={account_modal_open}
+          authUser={auth_user}
           floatingPanelsCount={floating_panels_count}
           getCurrentShareLinks={get_current_share_links}
           infoConfig={info_config}
@@ -495,6 +504,7 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
           onChangeUserRole={on_change_user_role}
           onClose={on_close}
           onCloseAllFloatingPanels={on_close_all_floating_panels}
+          onOpenAccountModal={on_open_account_modal}
           onOpenVideoExport={on_open_video_export}
           onToggleInfoPanel={on_toggle_info_panel}
           onToggleSharePanel={on_toggle_share_panel}

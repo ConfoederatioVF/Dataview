@@ -1,4 +1,7 @@
 import React, { useRef } from 'react'
+import type { AuthUser } from '@framework/auth/auth_types'
+import { useLocalisation } from '@localisation'
+import { resolveRoleDisplayLabel } from '@ui/account/account_messages'
 import { Icon } from '@ui/components/icon'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui/components/select'
 import { MarkdownRenderer } from '@ui/components/markdown_renderer'
@@ -7,6 +10,8 @@ import { isPublicBuild, isRoleAllowed, UserRole } from '@common'
 import { ShareUrlPopover } from './share_url_popover'
 
 export interface SidebarHeaderProps {
+  accountModalOpen?: boolean
+  authUser?: AuthUser | null
   floatingPanelsCount?: number
   getCurrentShareLinks?: () => ShareLinksBundle
   infoConfig: { title?: string }
@@ -15,6 +20,7 @@ export interface SidebarHeaderProps {
   isSidebarCollapsed: boolean
   onClose?: () => void
   onCloseAllFloatingPanels?: () => void
+  onOpenAccountModal?: () => void
   onOpenVideoExport?: () => void
   onToggleInfoPanel?: () => void
   onToggleSharePanel?: () => void
@@ -39,7 +45,10 @@ export let SidebarHeader: React.FC<SidebarHeaderProps> = function (arg0_props) {
   let props = arg0_props
 
   //Declare local instance variables
+  let account_modal_open = Boolean(props.accountModalOpen)
+  let auth_user = props.authUser || null
   let floating_panels_count = props.floatingPanelsCount ?? 0
+  let { formatString } = useLocalisation()
   let get_current_share_links = props.getCurrentShareLinks
   let info_config = props.infoConfig
   let info_panel_open = props.infoPanelOpen
@@ -48,6 +57,7 @@ export let SidebarHeader: React.FC<SidebarHeaderProps> = function (arg0_props) {
   let on_change_user_role = props.onChangeUserRole
   let on_close = props.onClose
   let on_close_all_floating_panels = props.onCloseAllFloatingPanels
+  let on_open_account_modal = props.onOpenAccountModal
   let on_open_video_export = props.onOpenVideoExport
   let on_toggle_info_panel = props.onToggleInfoPanel
   let on_toggle_share_panel = props.onToggleSharePanel
@@ -59,6 +69,15 @@ export let SidebarHeader: React.FC<SidebarHeaderProps> = function (arg0_props) {
   let t = props.t
   let user_role = props.userRole
 
+  let account_button_label = auth_user
+    ? resolveRoleDisplayLabel(auth_user.role, t)
+    : (t.sidebar?.toolbar?.register || 'Register')
+  let account_tooltip = auth_user
+    ? formatString(
+        t.sidebar?.toolbar?.accountTooltip || 'Manage Dataview account (£1£)',
+        `${auth_user.display_name} - ${auth_user.email}`
+      )
+    : (t.sidebar?.toolbar?.registerTooltip || 'Register or sign in to a Dataview account')
   let close_all_label = t.mapPanels?.window?.closeAll || 'Close All'
   let share_label = t.sidebar?.toolbar?.share || 'Share'
   let share_tooltip = t.sidebar?.toolbar?.shareTooltip || 'Share link to current map view'
@@ -186,32 +205,51 @@ export let SidebarHeader: React.FC<SidebarHeaderProps> = function (arg0_props) {
         </div>
 
         <div className="flex items-center gap-1">
-          {/* Role Switcher or Public Locked Badge */}
-          {isPublicBuild() ? (
-            <div
-              className="h-6 text-[11px] bg-muted/40 border border-border px-2 flex items-center gap-1 text-muted-foreground select-none"
-              title={t.sidebar.toolbar.roles.lockedTooltip}
-            >
-              <Icon name="lock" className="text-[10px] text-muted-foreground" />
-              <span>{t.sidebar.toolbar.roles.default}</span>
-            </div>
-          ) : (
+          {/* Account Registration / Member Role Button */}
+          <button
+            id="dataview-account-btn"
+            type="button"
+            onClick={on_open_account_modal}
+            aria-expanded={account_modal_open}
+            aria-haspopup="dialog"
+            className={`px-2 py-1 text-xs font-medium rounded-none border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+              account_modal_open
+                ? 'bg-primary text-primary-foreground border-primary'
+                : 'bg-background hover:bg-muted text-foreground border-border'
+            }`}
+            title={account_tooltip}
+          >
+            <Icon
+              name="account_circle"
+              className={account_modal_open ? 'text-primary-foreground' : 'text-foreground'}
+            />
+            <span>{account_button_label}</span>
+          </button>
+
+          {/* Local Dev Role Override Switcher (non-public builds only) */}
+          {!isPublicBuild() && (
             <Select
               value={user_role}
               onValueChange={(arg0_v) => on_change_user_role && on_change_user_role(arg0_v as UserRole)}
             >
-              <SelectTrigger className="h-6 text-[11px] rounded-none bg-muted/40 border-border px-1.5">
+              <SelectTrigger className="h-[var(--ui-control-height-sm)] text-xs rounded-none bg-muted/40 border-border px-1.5">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent className="rounded-none">
                 {isRoleAllowed('default') && (
                   <SelectItem value="default" className="rounded-none text-xs">{t.sidebar.toolbar.roles.default}</SelectItem>
                 )}
+                {isRoleAllowed('member') && (
+                  <SelectItem value="member" className="rounded-none text-xs">{t.sidebar.toolbar.roles.member || 'Role: Member'}</SelectItem>
+                )}
                 {isRoleAllowed('privileged') && (
                   <SelectItem value="privileged" className="rounded-none text-xs">{t.sidebar.toolbar.roles.privileged}</SelectItem>
                 )}
                 {isRoleAllowed('developer') && (
                   <SelectItem value="developer" className="rounded-none text-xs">{t.sidebar.toolbar.roles.developer}</SelectItem>
+                )}
+                {isRoleAllowed('owner') && (
+                  <SelectItem value="owner" className="rounded-none text-xs">{t.sidebar.toolbar.roles.owner || 'Role: Owner'}</SelectItem>
                 )}
               </SelectContent>
             </Select>

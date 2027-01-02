@@ -3,10 +3,10 @@
  * architecture, with a strictly enforced 1 GiB (1 073 741 824 bytes) maximum
  * on-disk footprint:
  *
- * - **Tier 1 (RAM-only passive LRU — 0 bytes on disk):** Casual camera panning
+ * - **Tier 1 (RAM-only passive LRU - 0 bytes on disk):** Casual camera panning
  *   and timeline scrubbing (`pin: false`) stay purely in a bounded in-memory LRU
  *   (`store_ram_ephemeral_max_entries`), eliminating disk write amplification.
- * - **Tier 2 (256-shard gzip-compressed persistent disk store — <= 1 GiB max):**
+ * - **Tier 2 (256-shard gzip-compressed persistent disk store - <= 1 GiB max):**
  *   Only explicitly shared (`pin: true`) or externally visited (`GET /v/<hash>`)
  *   URLs are persisted into compact TSV-in-gzip shards (`shards/<00..ff>.gz`,
  *   ~20 bytes/URL compressed, holding ~50M unique links within 1 GiB).

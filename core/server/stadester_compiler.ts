@@ -286,7 +286,7 @@ function applyCompilerResourceLimits (): {
   let thin_rel_tol = scaling.timeseries_log_thin_rel_tol ?? DEFAULT_STADESTER_SCALING_CONFIG.timeseries_log_thin_rel_tol
 
   //Function body
-  //Only lower OS priority in standalone CLI compiler processes — never downgrade the live Vite HTTP server!
+  //Only lower OS priority in standalone CLI compiler processes - never downgrade the live Vite HTTP server!
   let is_cli_compiler = isMainThread && /compile_stadester/i.test(String(process.argv[1] || ''))
   if (use_below_normal && is_cli_compiler) {
     try {

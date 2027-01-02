@@ -819,6 +819,7 @@ export function renderBotOgHtml (arg0_meta: OgMetaBundle): string {
     '<body>',
     `  <h1>${escaped_title}</h1>`,
     `  <p>${escaped_desc}</p>`,
+    '  <footer><a href="/privacy">Privacy Policy</a> | <a href="/terms">Terms of Service</a></footer>',
     '</body>',
     '</html>',
   ].join('\n')

@@ -37,6 +37,10 @@ import { clearStadesterLoaderCache } from './core/server/stadester_loader.ts'
 import { clearCityMetadataCache } from './core/server/stadester_metadata.ts'
 import { clearStadesterQueryCaches } from './core/server/stadester_queries.ts'
 import { shutdownOgPreviewService } from './core/server/og_preview_service.ts'
+import { clearAuthConfigCache } from './core/server/auth_config_loader.ts'
+import { clearServerPermissionsCache } from './core/server/auth_permissions_server.ts'
+import { closeAllAuthStores } from './core/server/auth_store.ts'
+import { flushAndResetIpGuardCache } from './core/server/security_ip_guard.ts'
 import { shutdownUrlHashStore } from './core/server/url_hash_store.ts'
 
 let active_dev_api_middleware: any = null
@@ -228,6 +232,8 @@ function dataviewBackendPlugin (): Plugin {
           if (typeof (preview_api_middleware as any).dispose === 'function')
             (preview_api_middleware as any).dispose()
           shutdownActiveCompilerSubprocesses()
+          flushAndResetIpGuardCache()
+          closeAllAuthStores()
           shutdownUrlHashStore(path.resolve(import.meta.dirname, './common'))
           void shutdownOgPreviewService()
         })
@@ -320,6 +326,8 @@ function dataviewBackendPlugin (): Plugin {
           unsubscribe_overlay_graph()
           unsubscribe_raster_packs()
           shutdownActiveCompilerSubprocesses()
+          flushAndResetIpGuardCache()
+          closeAllAuthStores()
           shutdownUrlHashStore(path.resolve(import.meta.dirname, './common'))
           void shutdownOgPreviewService()
           if (layers_fs_watcher) {
@@ -885,6 +893,11 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
 
         if (normalized_file.endsWith('/common_defines.json5'))
           CommonDefines.clearCache()
+
+        if (normalized_lower.endsWith('/common/auth/auth.json5'))
+          clearAuthConfigCache()
+        if (normalized_lower.endsWith('/common/permissions/permissions.json5'))
+          clearServerPermissionsCache()
 
         if (normalized_file.endsWith('/optimisation.json5')) {
           clearOptimisationConfigCache()

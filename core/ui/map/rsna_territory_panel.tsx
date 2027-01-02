@@ -617,7 +617,7 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
 
                             <div className="flex items-center gap-1 shrink-0">
                               <span className={`font-mono font-bold text-[11px] mr-0.5 whitespace-nowrap ${eval_pt ? 'text-foreground' : 'text-muted-foreground/70'}`}>
-                                {eval_pt ? formatRsnaNumber(eval_pt.value) : '—'}
+                                {eval_pt ? formatRsnaNumber(eval_pt.value) : '-'}
                               </span>
                               {props.onOpenGlobalExplorer && (
                                 <button

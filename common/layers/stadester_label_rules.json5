@@ -9,7 +9,7 @@
   //
   // Supported fields per entry:
   //   side:     'west' | 'east' | 'north' | 'south'
-  //   strict:   boolean (default: true) — when true, never flip to the
+  //   strict:   boolean (default: true) - when true, never flip to the
   //             opposite side or cross the marker centre during collision,
   //             single-swap, playback hysteresis, or viewport clamping.
   //   year_min: optional inclusive start year for temporal scoping

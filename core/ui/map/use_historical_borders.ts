@@ -735,7 +735,7 @@ export let useHistoricalBorders = function (
           }
         }
 
-        //Idle prewarm only warms the cache & standby GPU pool — it MUST NEVER flash over the user's current paused/sub-annual frame
+        //Idle prewarm only warms the cache & standby GPU pool - it MUST NEVER flash over the user's current paused/sub-annual frame
         if (mode === 'idle_prewarm' && has_loaded_ref.current)
           return
         //During sub-annual playback, annual 1-Jan DVTL1 batches must never commit unless exact match

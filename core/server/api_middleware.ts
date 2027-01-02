@@ -17,6 +17,12 @@ import { CommonDefines } from './common_defines.ts'
 import { FilepathDefines } from './filepath_defines.ts'
 import { loadAndParseLayers, type LayerRegistryCache } from './layer_parser.ts'
 import {
+  renderGoogleCrawlerHomeHtml,
+  renderLegalPageHtml,
+  renderRobotsTxt,
+  resolveLegalPageKind,
+} from './legal_pages_service.ts'
+import {
   buildOgMetaForUrl,
   injectBootUrlStateIntoHtml,
   injectOgMetaIntoHtml,
@@ -34,6 +40,13 @@ import { resolveShortUrlMapping } from './url_hash_store.ts'
 import { validateServerUrlIdRegistry } from './url_ids_server.ts'
 import { loadUrlRoutingConfig, validateServerUrlRoutingConfig } from './url_routing_server.ts'
 import { clearCompressedBordersCache, handleAtlasRoute } from './routes/atlas_routes.ts'
+import { clearAuthConfigCache } from './auth_config_loader.ts'
+import { clearServerPermissionsCache } from './auth_permissions_server.ts'
+import { closeAllAuthStores } from './auth_store.ts'
+import { handleAdminRoute } from './routes/admin_routes.ts'
+import { handleAuthRoute } from './routes/auth_routes.ts'
+import { getClientIp, resolveAuthRequestOrigin } from './routes/auth_route_utils.ts'
+import { checkIpRuleMatch, flushAndResetIpGuardCache, recordIpRuleHit } from './security_ip_guard.ts'
 import { handleExportRoute } from './routes/export_routes.ts'
 import { clearHollingerVectorStore, prewarmHollingerVectorAsync } from './hollinger_vector_store.ts'
 import { handleHollingerRoute } from './routes/hollinger_routes.ts'
@@ -113,7 +126,8 @@ export interface ApiMiddlewareOptions {
   transformHtml?: (arg0_url: string, arg1_html: string) => Promise<string>
 }
 
-let SOCIAL_BOT_UA_REGEX = /(discordbot|twitterbot|slackbot|facebookexternalhit|facebot|whatsapp|telegrambot|linkedinbot|embedly|applebot|bluesky|mastodon|synapse|matrix|redditbot|pinterest|vkshare|skypeuripreview|bingpreview|googlebot|baiduspider|crawler|spider|preview)/i
+let GOOGLE_CRAWLER_UA_REGEX = /(googlebot|apis-google|google-safety|google-inspectiontool|googleother|adsbot-google|mediapartners-google|google-site-verification|google-read-aloud|feedfetcher-google|google-oauth|google-cloud|google-extended|googleproducer)/i
+let SOCIAL_BOT_UA_REGEX = /(discordbot|twitterbot|slackbot|facebookexternalhit|facebot|whatsapp|telegrambot|linkedinbot|embedly|applebot|bluesky|mastodon|synapse|matrix|redditbot|pinterest|vkshare|skypeuripreview|bingpreview|baiduspider|crawler|spider|preview)/i
 
 
 /**
@@ -557,6 +571,32 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
     if (res.writableEnded || res.destroyed)
       return
 
+    //Early zero-I/O IP ban enforcement before any raster, border, OG, or HTML work
+    let client_ip = getClientIp(req)
+    let active_ban = checkIpRuleMatch(root_dir, config_dir, client_ip, 'ban')
+    if (active_ban) {
+      recordIpRuleHit(root_dir, config_dir, active_ban.id)
+      res.statusCode = 403
+      res.setHeader('Cache-Control', 'no-store, private')
+      res.setHeader('CDN-Cache-Control', 'no-store')
+      res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store')
+      if (raw_url.startsWith('/api/') || raw_url.startsWith('/auth/') || raw_url.startsWith('/admin/')) {
+        let ban_json = JSON.stringify({
+          code: 'IP_BANNED',
+          error: 'Access from this IP address has been restricted.',
+        })
+        res.setHeader('Content-Type', 'application/json; charset=utf-8')
+        res.setHeader('Content-Length', String(Buffer.byteLength(ban_json, 'utf-8')))
+        res.end(ban_json)
+      } else {
+        let ban_html = '<!doctype html><html><head><meta charset="utf-8"><title>403 Forbidden - Confoederatio Dataview</title></head><body style="margin:0;padding:40px;background:#111;color:#fff;font-family:sans-serif;"><div style="max-width:460px;margin:60px auto;background:#232323;border:1px solid rgba(255,255,255,0.18);padding:24px;"><h1 style="margin:0 0 10px 0;font-size:18px;color:#c82828;">403 Forbidden</h1><p style="margin:0;font-size:14px;line-height:1.5;color:rgba(255,255,255,0.8);">Access to Confoederatio Dataview from this network address is currently restricted.</p></div></body></html>'
+        res.setHeader('Content-Type', 'text/html; charset=utf-8')
+        res.setHeader('Content-Length', String(Buffer.byteLength(ban_html, 'utf-8')))
+        res.end(ban_html)
+      }
+      return
+    }
+
     let release_http_fg = beginForegroundHttpRequest()
     res.once('finish', release_http_fg)
     res.once('close', release_http_fg)
@@ -624,6 +664,39 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
       }
     }
 
+    //Route 0a1: Serve robots.txt welcoming verification & search crawlers to /, /privacy, /terms
+    if ((req.method === 'GET' || req.method === 'HEAD') && pathname === '/robots.txt') {
+      let robots_buf = Buffer.from(renderRobotsTxt(), 'utf-8')
+      res.statusCode = 200
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8')
+      res.setHeader('Content-Length', String(robots_buf.length))
+      res.setHeader('Cache-Control', 'public, max-age=3600')
+      if (req.method === 'HEAD')
+        res.end()
+      else
+        res.end(robots_buf)
+      return
+    }
+
+    //Route 0a2: Serve static zero-JS Privacy Policy (/privacy) and Terms of Service (/terms) pages
+    let legal_page_kind = (req.method === 'GET' || req.method === 'HEAD')
+      ? resolveLegalPageKind(pathname)
+      : null
+    if (legal_page_kind) {
+      let req_origin = resolveAuthRequestOrigin(req, 'https://dataview.confoederatio.org')
+      let legal_html = renderLegalPageHtml(legal_page_kind, req_origin, root_dir)
+      let legal_buf = Buffer.from(legal_html, 'utf-8')
+      res.statusCode = 200
+      res.setHeader('Content-Type', 'text/html; charset=utf-8')
+      res.setHeader('Content-Length', String(legal_buf.length))
+      res.setHeader('Cache-Control', 'public, max-age=3600')
+      if (req.method === 'HEAD')
+        res.end()
+      else
+        res.end(legal_buf)
+      return
+    }
+
     //Route 0b: Serve SPA index.html (or minimal zero-script HTML for social bots) with enforced base or dynamic OpenGraph/Twitter meta tags
     let routing_cfg = loadUrlRoutingConfig(config_dir)
     let route_hash_token = extractHashFromPathname(pathname, routing_cfg.hash_prefix)
@@ -673,7 +746,8 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
         }
       )
       let ua = String(req.headers['user-agent'] || '')
-      let is_social_bot = SOCIAL_BOT_UA_REGEX.test(ua)
+      let is_google_crawler = GOOGLE_CRAWLER_UA_REGEX.test(ua)
+      let is_social_bot = !is_google_crawler && SOCIAL_BOT_UA_REGEX.test(ua)
 
       //Register <hash> -> canonical_path immediately so clean `/og/<hash>.jpg` resolves before the HTML response completes
       if (
@@ -709,7 +783,26 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
         })
       }
 
-      //Dedicated bot-only minimal static HTML fast-path (< 1,2 kB, <meta charset> first, zero <script> preamble, exact Content-Length)
+      //Google search & OAuth Brand Verification crawlers: serve complete zero-JS overview HTML with OG tags + WebApplication JSON-LD + Privacy/Terms links
+      if (is_google_crawler && !og_result.parsed.isOgCapture && !og_result.parsed.isHeadlessExport && !is_active_render_driver) {
+        let req_origin = resolveAuthRequestOrigin(req, 'https://dataview.confoederatio.org')
+        let crawler_html = renderGoogleCrawlerHomeHtml(og_result.meta, req_origin, root_dir)
+        let crawler_buf = Buffer.from(crawler_html, 'utf-8')
+        let short_ua = ua.replace(/[\r\n]+/g, ' ').trim().slice(0, 64)
+        console.log(`[Crawler] html bot="${short_ua}" path=${og_result.meta.canonical_path} status=${html_status_code} bytes=${crawler_buf.length} ms=${Date.now() - nav_start_ms}`)
+        res.statusCode = html_status_code
+        res.setHeader('Content-Type', 'text/html; charset=utf-8')
+        res.setHeader('Content-Length', String(crawler_buf.length))
+        res.setHeader('Cache-Control', html_status_code === 200 ? 'public, max-age=300' : 'no-store')
+        res.setHeader('Vary', 'User-Agent')
+        if (req.method === 'HEAD')
+          res.end()
+        else
+          res.end(crawler_buf)
+        return
+      }
+
+      //Dedicated social-embed bot minimal static HTML fast-path (< 1,2 kB, <meta charset> first, zero <script> preamble, exact Content-Length)
       if (is_social_bot && !og_result.parsed.isOgCapture && !og_result.parsed.isHeadlessExport && !is_active_render_driver) {
         let bot_html = renderBotOgHtml(og_result.meta)
         let bot_buf = Buffer.from(bot_html, 'utf-8')
@@ -789,6 +882,8 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
 
     if (
       !raw_url.startsWith('/api/') &&
+      !raw_url.startsWith('/admin/') &&
+      !raw_url.startsWith('/auth/') &&
       !raw_url.startsWith('/layers') &&
       !raw_url.startsWith('/permissions') &&
       !raw_url.startsWith('/optimisation') &&
@@ -1010,6 +1105,33 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
       return
     }
 
+    //Route 24: Accounts, authentication, e-mail verification, and Google OAuth routes
+    if (pathname.startsWith('/auth/') || pathname.startsWith('/api/auth/')) {
+      handleAuthRoute({
+        config_dir: config_dir,
+        is_public: is_public_instance(),
+        pathname: pathname,
+        query: query,
+        req: req,
+        res: res,
+        root_dir: root_dir,
+      })
+      return
+    }
+
+    //Route 25: Owner & Administration CRUD, permissions, IP moderation, and security audit routes
+    if (pathname.startsWith('/admin/') || pathname.startsWith('/api/admin/')) {
+      handleAdminRoute({
+        config_dir: config_dir,
+        pathname: pathname,
+        query: query,
+        req: req,
+        res: res,
+        root_dir: root_dir,
+      })
+      return
+    }
+
     //Continue to next middleware
     next()
     } catch (arg0_dispatch_err) {
@@ -1056,6 +1178,10 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
     try { clearOverlayGraphServerCache() } catch {}
     try { clearRsnaCache() } catch {}
     try { clearHollingerVectorStore() } catch {}
+    try { clearAuthConfigCache() } catch {}
+    try { clearServerPermissionsCache() } catch {}
+    try { flushAndResetIpGuardCache() } catch {}
+    try { closeAllAuthStores() } catch {}
     void shutdownRasterPyramidWorkersAsync().catch(() => {})
     void shutdownRasterCubeWorkersAsync().catch(() => {})
 

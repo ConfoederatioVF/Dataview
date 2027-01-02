@@ -62,7 +62,9 @@ export interface LocalisationConfig {
   }
   app: {
     badge: string
+    privacyPolicy?: string
     subtitle: string
+    termsOfService?: string
     title: string
   }
   settings: {
@@ -155,14 +157,19 @@ export interface LocalisationConfig {
       variableSelectors: string
     }
     toolbar: {
+      accountTooltip?: string
       collapseSidebar: string
       expandSidebar: string
       info: string
       infoTooltip: string
+      register?: string
+      registerTooltip?: string
       roles: {
         default: string
         developer: string
         lockedTooltip: string
+        member?: string
+        owner?: string
         privileged: string
       }
       share?: string
@@ -1096,6 +1103,234 @@ export interface LocalisationConfig {
     viewTerritoriesTable?: string
     wid: string
     yearLabel?: string
+  }
+  account?: {
+    accountSettingsSearchPlaceholder?: string
+    accountTab?: string
+    adminDashboardButton?: string
+    authTitle: string
+    avatarHint?: string
+    avatarLabel?: string
+    avatarRemovedSuccess?: string
+    avatarResizedSuccess?: string
+    avatarUpdatedSuccess?: string
+    backToSignIn: string
+    cancel: string
+    cancelEmailChange: string
+    changeEmailButton: string
+    changeEmailCurrentPasswordPlaceholder: string
+    changeEmailDesc: string
+    changeEmailLabel: string
+    changeEmailPlaceholder: string
+    changeEmailSent: string
+    changePasswordButton: string
+    changePasswordDesc: string
+    changePasswordSuccess: string
+    changePasswordTitle: string
+    close: string
+    codeLabel: string
+    codePlaceholder: string
+    confirmDeleteButton: string
+    confirmDeleteEmailLabel: string
+    confirmDeletePasswordLabel: string
+    confirmPasswordLabel: string
+    confirmPasswordPlaceholder: string
+    connectedMethodsTitle: string
+    continueWithGoogle: string
+    createAccountButton: string
+    currentPasswordLabel: string
+    dangerZoneDesc: string
+    dangerZoneTitle: string
+    deleteAccountToggle: string
+    deleteSuccess: string
+    devPreviewCodeLabel: string
+    devPreviewLinkLabel: string
+    devPreviewTitle: string
+    displayNameLabel: string
+    displayNamePlaceholder: string
+    emailChangedSuccess: string
+    emailLabel: string
+    emailNotVerifiedNotice: string
+    emailPasswordMethod: string
+    emailPlaceholder: string
+    emailVerifiedBadge: string
+    emailVerifiedSuccess: string
+    errors: {
+      accountSuspended?: string
+      authRequired: string
+      avatarTooLarge?: string
+      emailConfirmMismatch: string
+      emailTaken: string
+      googleAlreadyLinked: string
+      googleCancelled: string
+      googleEmailUnverified: string
+      googleFailed: string
+      googleNotConfigured: string
+      googleStateInvalid: string
+      invalidAvatarImage?: string
+      invalidCredentials: string
+      invalidEmail: string
+      invalidPassword: string
+      invalidPasswordLength: string
+      invalidVerificationCode: string
+      ipBanned?: string
+      ipDelisted?: string
+      passwordMismatch: string
+      passwordRequiredToUnlink: string
+      rateLimited: string
+      tooManyAttempts: string
+      verificationExpired: string
+    }
+    forgotPasswordDesc: string
+    forgotPasswordLink: string
+    forgotPasswordSent: string
+    forgotPasswordTitle: string
+    googleConnectedAs: string
+    googleMethod: string
+    googleNotConnected: string
+    googleNotConfiguredHint: string
+    googleLinkedSuccess: string
+    googleRegisteredSuccess: string
+    googleSignedInSuccess: string
+    googleUnlinkedSuccess: string
+    linkGoogleButton: string
+    manageTitle: string
+    memberSince: string
+    newPasswordLabel: string
+    newPasswordPlaceholder: string
+    noMatchingSettings?: string
+    noPasswordSet: string
+    orContinueWithEmail: string
+    passwordEnabled: string
+    passwordHint: string
+    passwordLabel: string
+    passwordPlaceholder: string
+    passwordResetSuccess: string
+    pendingEmailBanner: string
+    pendingEmailVerifyPlaceholder: string
+    profileSaved: string
+    profileTab: string
+    registerTab: string
+    removeAvatarButton?: string
+    resendButton: string
+    resendCooldown: string
+    resendSuccess: string
+    resetPasswordButton: string
+    resetPasswordSubmitCode: string
+    saveProfileButton: string
+    sectionDangerousSettingsTitle?: string
+    sectionEmailTitle?: string
+    sectionPasswordTitle?: string
+    sectionSignInMethodsTitle?: string
+    securityTab: string
+    sendResetButton: string
+    setPasswordButton: string
+    setPasswordDesc: string
+    setPasswordTitle: string
+    signInButton: string
+    signInTab: string
+    signOutButton: string
+    signedOutNotice: string
+    unlinkGoogleButton: string
+    uploadAvatarButton?: string
+    verifyButton: string
+    verifyDesc: string
+    verifyModalTitle?: string
+    verifyTitle: string
+  }
+  admin?: {
+    actionBanIp: string
+    actionCreateUser: string
+    actionDelete: string
+    actionDeleteAccount: string
+    actionDelistIp: string
+    actionEdit: string
+    actionLiftRule: string
+    actionRefresh: string
+    actionRevokeSessions: string
+    actionSave: string
+    actionSecurity: string
+    actionSuspend: string
+    actionUnsuspend: string
+    allRoles: string
+    allRules: string
+    allStatuses: string
+    auditEmpty: string
+    auditTitle: string
+    banBadge: string
+    banDesc: string
+    close: string
+    confirmDeleteDesc: string
+    confirmDeleteNoIp: string
+    confirmDeleteTitle: string
+    confirmDeleteWithBan: string
+    confirmDeleteWithDelist: string
+    createUserTitle: string
+    delistBadge: string
+    delistDesc: string
+    duration1h: string
+    duration24h: string
+    duration30d: string
+    duration7d: string
+    durationLabel: string
+    durationPermanent: string
+    editUserTitle: string
+    emailVerifiedLabel: string
+    expiresNever: string
+    filterSuspended: string
+    filterUnverified: string
+    filterVerified: string
+    hitsLabel: string
+    ipAddButton: string
+    ipEmpty: string
+    ipPatternLabel: string
+    ipPatternPlaceholder: string
+    ipReasonPlaceholder: string
+    ipRuleTypeBan: string
+    ipRuleTypeDelist: string
+    ipRuleTypeLabel: string
+    ipSearchPlaceholder: string
+    lastIpLabel: string
+    loading: string
+    noIpRecorded: string
+    noUsersFound: string
+    optionalPasswordPlaceholder: string
+    ownerProtectedBadge: string
+    permissionDefault: string
+    permissionGranted: string
+    permissionRevoked: string
+    permissionsTitle: string
+    reasonLabel: string
+    roleLabel: string
+    runtimeActiveDiskIo: string
+    runtimeActiveHttp: string
+    runtimeMemory: string
+    runtimeTitle: string
+    runtimeUptime: string
+    searchUsersPlaceholder: string
+    sessionsCount: string
+    sortAscending: string
+    sortByLabel: string
+    sortDefault: string
+    sortDescending: string
+    sortEmail: string
+    sortName: string
+    statActiveBans: string
+    statActiveDelistings: string
+    statBlockedHits: string
+    statTotalUsers: string
+    statusSuspended: string
+    statusUnverified: string
+    statusVerified: string
+    suspendedReasonPlaceholder: string
+    tabIpRules: string
+    tabSecurityAudit: string
+    tabUsers: string
+    title: string
+    userCreatedSuccess: string
+    userDeletedSuccess: string
+    userUpdatedSuccess: string
+    yourCurrentIp: string
   }
   sharePanel?: {
     close: string

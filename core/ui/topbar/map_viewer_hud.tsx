@@ -878,7 +878,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
         )
       })()}
 
-      {/* Map Control Tools Toolbar (Top Right) — auto-hides on Hide UI or Date Overlay occlusion (hover on desktop, tap on mobile) */}
+      {/* Map Control Tools Toolbar (Top Right) - auto-hides on Hide UI or Date Overlay occlusion (hover on desktop, tap on mobile) */}
       {!is_timelapse_exporting && (
         <TooltipProvider delayDuration={150}>
           <div
